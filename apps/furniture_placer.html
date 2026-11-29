@@ -9,8 +9,19 @@
   </style>
 </head>
 <body>
-<script src="https://threejs.org/build/three.js"></script>
-<script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+  }
+}
+
+</script>
+<script type="module">
+  import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+
 let scene, camera, renderer;
 let boxSize = 1;
 
