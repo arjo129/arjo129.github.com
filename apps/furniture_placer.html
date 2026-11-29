@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>WebXR Object Spawner</title>
+  <style>
+    body { margin: 0; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+<script src="https://threejs.org/build/three.js"></script>
+<script>
+let scene, camera, renderer;
+let boxSize = 1;
+
+init();
+render();
+
+function init() {
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
+  
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  document.body.appendChild(renderer.domElement);
+  
+  // XR setup
+  renderer.xr.enabled = true;
+  document.body.appendChild(VRButton.createButton(renderer));
+  
+  // Add some example objects
+  addBed(new THREE.Vector3(0, 1.5, -2), 2, 1);
+  addTable(new THREE.Vector3(0, 1, 2), 1.5, 0.75);
+  
+  // Lighting
+  const light = new THREE.DirectionalLight(0xffffff, 1);
+  light.position.set(10, 10, 10).normalize();
+  scene.add(light);
+  
+  // Add event listeners for touch controls
+  window.addEventListener('touchstart', onTouchStart, false);
+  window.addEventListener('touchend', onTouchEnd, false);
+}
+
+function render() {
+  renderer.render(scene, camera);
+}
+
+// Spawning functions
+function addBed(position, width, length) {
+  const geometry = new THREE.BoxGeometry(width, 0.5, length);
+  const material = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
+  const bed = new THREE.Mesh(geometry, material);
+  bed.position.copy(position);
+  scene.add(bed);
+}
+
+function addTable(position, width, depth) {
+  const height = boxSize;
+  const geometry = new THREE.BoxGeometry(width, height, depth);
+  const material = new THREE.MeshStandardMaterial({ color: 0xA52A2A });
+  const table = new THREE.Mesh(geometry, material);
+  table.position.copy(position);
+  scene.add(table);
+}
+
+function onTouchStart(event) {
+  event.preventDefault();
+  
+  if (event.touches.length === 1) {
+    const touch = event.touches[0];
+    // Calculate normalized touch position
+    const x = (touch.clientX / window.innerWidth) * 2 - 1;
+    const y = -(touch.clientY / window.innerHeight) * 2 + 1;
+    
+    // Create a raycaster
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(new THREE.Vector2(x, y), camera);
+    
+    // Get objects that intersect with the ray
+    const intersects = raycaster.intersectObjects(scene.children);
+    
+    if (intersects.length > 0) {
+      console.log('Touched:', intersects[0].object);
+    }
+    
+    // Add a new bed or table at the touch position
+    const newPosition = raycaster.ray.origin.clone().add(raycaster.ray.direction.multiplyScalar(10));
+    addBed(newPosition, 2, 1);
+  }
+}
+
+function onTouchEnd(event) {
+  event.preventDefault();
+}
+
+</script>
+</body>
+</html>
+
