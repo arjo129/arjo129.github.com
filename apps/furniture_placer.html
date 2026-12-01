@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>WebXR AR Furniture Placer</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #ar-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      z-index: 10;
+    }
+
+    #instructions {
+      background: rgba(0, 0, 0, 0.65);
+      color: white;
+      text-align: center;
+      padding: 10px 16px;
+      font-size: 14px;
+      margin: 16px auto;
+      border-radius: 20px;
+      max-width: 85%;
+    }
+
+    /* Bottom Selection Toolbar (visible when an object is selected) */
+    #edit-toolbar {
+      pointer-events: auto;
+      display: none;
+      background: rgba(25, 25, 28, 0.92);
+      color: white;
+      padding: 14px 16px;
+      border-top-left-radius: 18px;
+      border-top-right-radius: 18px;
+      gap: 8px;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 -4px 20px rgba(0,0,0,0.5);
+    }
+
+    #edit-toolbar.visible {
+      display: flex;
+    }
+
+    .tool-btn {
+      background: #3a3a40;
+      border: 1px solid #555;
+      color: white;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 500;
+      flex: 1;
+      text-align: center;
+    }
+
+    .tool-btn.danger { background: #991b1b; border-color: #dc2626; }
+    .tool-btn.primary { background: #2563eb; border-color: #3b82f6; }
+
+    /* Bottom Drawer Menu for New Items */
+    #menu-modal {
+      pointer-events: auto;
+      background: rgba(25, 25, 28, 0.95);
+      color: white;
+      border-top-left-radius: 20px;
+      border-top-right-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 -4px 20px rgba(0,0,0,0.5);
+      transform: translateY(100%);
+      transition: transform 0.25s ease-out;
+      max-height: 75vh;
+      overflow-y: auto;
+    }
+
+    #menu-modal.open {
+      transform: translateY(0);
+    }
+
+    .menu-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 15px;
+    }
+
+    .menu-header h3 { margin: 0; font-size: 18px; }
+
+    .close-btn {
+      background: #444;
+      border: none;
+      color: white;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+
+    .item-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .preset-btn {
+      background: #3a3a40;
+      border: 1px solid #555;
+      color: white;
+      padding: 12px;
+      border-radius: 10px;
+      text-align: left;
+      font-size: 14px;
+    }
+
+    .preset-btn span {
+      display: block;
+      font-size: 11px;
+      color: #aaa;
+      margin-top: 4px;
+    }
+
+    .custom-section {
+      border-top: 1px solid #444;
+      padding-top: 14px;
+    }
+
+    .custom-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+      align-items: center;
+    }
+
+    .custom-row select, .custom-row input {
+      background: #222;
+      border: 1px solid #555;
+      color: white;
+      padding: 8px;
+      border-radius: 6px;
+      width: 100%;
+      font-size: 14px;
+    }
+
+    .place-custom-btn {
+      width: 100%;
+      margin-top: 10px;
+      padding: 12px;
+      background: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-weight: bold;
+      font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- AR DOM Overlay -->
+  <div id="ar-overlay">
+    <div id="instructions">Point at floor & tap to place, or tap furniture to move/rotate</div>
+
+    <!-- Edit Toolbar when furniture is selected -->
+    <div id="edit-toolbar">
+      <button class="tool-btn" id="rot-left">↺ 15°</button>
+      <button class="tool-btn" id="rot-right">↻ 15°</button>
+      <button class="tool-btn danger" id="delete-item">Delete</button>
+      <button class="tool-btn primary" id="done-edit">Done</button>
+    </div>
+
+    <!-- Add Furniture Menu -->
+    <div id="menu-modal">
+      <div class="menu-header">
+        <h3>Place Furniture</h3>
+        <button class="close-btn" id="close-menu">Cancel</button>
+      </div>
+
+      <div class="item-grid">
+        <button class="preset-btn" data-w="0.91" data-d="1.90" data-h="0.55" data-color="#8B5A2B">
+          Single Bed
+          <span>91 × 190 × 55 cm</span>
+        </button>
+        <button class="preset-btn" data-w="1.07" data-d="1.90" data-h="0.55" data-color="#A0522D">
+          Super Single Bed
+          <span>107 × 190 × 55 cm</span>
+        </button>
+        <button class="preset-btn" data-w="1.52" data-d="1.90" data-h="0.60" data-color="#6B4423">
+          Queen Bed
+          <span>152 × 190 × 60 cm</span>
+        </button>
+        <button class="preset-btn" data-w="1.83" data-d="1.90" data-h="0.60" data-color="#5C3A21">
+          King Bed
+          <span>183 × 190 × 60 cm</span>
+        </button>
+      </div>
+
+      <div class="custom-section">
+        <label style="font-size: 13px; color: #ccc;">Custom Table / Cupboard (in cm):</label>
+        <div class="custom-row">
+          <select id="custom-type">
+            <option value="table">Table</option>
+            <option value="cupboard">Cupboard</option>
+          </select>
+        </div>
+        <div class="custom-row">
+          <input type="number" id="custom-w" placeholder="Width (cm)" value="120">
+          <input type="number" id="custom-d" placeholder="Depth (cm)" value="60">
+          <input type="number" id="custom-h" placeholder="Height (cm)" value="75">
+        </div>
+        <button class="place-custom-btn" id="place-custom-btn">Place Custom Item</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { ARButton } from 'three/addons/webxr/ARButton.js';
+
+    let camera, scene, renderer;
+    let controller;
+    let reticle;
+
+    let hitTestSource = null;
+    let hitTestSourceRequested = false;
+
+    // Furniture management
+    const placedItems = [];
+    let selectedItem = null;
+    let isDragging = false;
+    let pendingPlacementMatrix = null;
+
+    // Touch gesture tracking for 2-finger rotation
+    let initialTouchAngle = null;
+    let initialItemRotation = 0;
+
+    const raycaster = new THREE.Raycaster();
+    const overlay = document.getElementById('ar-overlay');
+    const menuModal = document.getElementById('menu-modal');
+    const editToolbar = document.getElementById('edit-toolbar');
+    const instructions = document.getElementById('instructions');
+
+    init();
+
+    function init() {
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(window.devicePixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.xr.enabled = true;
+      document.body.appendChild(renderer.domElement);
+
+      // Lighting
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0xbbbbff, 1.5);
+      hemiLight.position.set(0.5, 1, 0.25);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+      dirLight.position.set(2, 5, 3);
+      scene.add(dirLight);
+
+      // AR Button with Hit-Test & DOM Overlay
+      const arButton = ARButton.createButton(renderer, {
+        requiredFeatures: ['hit-test'],
+        optionalFeatures: ['dom-overlay'],
+        domOverlay: { root: overlay }
+      });
+      document.body.appendChild(arButton);
+
+      // Floor Reticle
+      reticle = new THREE.Mesh(
+        new THREE.RingGeometry(0.12, 0.16, 32).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0x00ff88 })
+      );
+      reticle.matrixAutoUpdate = false;
+      reticle.visible = false;
+      scene.add(reticle);
+
+      // XR Controller for taps and drags
+      controller = renderer.xr.getController(0);
+      controller.addEventListener('selectstart', onSelectStart);
+      controller.addEventListener('selectend', onSelectEnd);
+      scene.add(controller);
+
+      setupUIEvents();
+      setupTouchGestures();
+
+      window.addEventListener('resize', onWindowResize);
+      renderer.setAnimationLoop(render);
+    }
+
+    // Fired the moment a finger touches the screen in AR
+    function onSelectStart() {
+      if (menuModal.classList.contains('open')) return;
+
+      // Cast a ray from the controller/screen tap into the 3D scene
+      const tempMatrix = new THREE.Matrix4();
+      tempMatrix.identity().extractRotation(controller.matrixWorld);
+      raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
+      raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+
+      // Check if user tapped on any existing furniture
+      const meshes = placedItems.map(group => group.userData.mesh);
+      const intersects = raycaster.intersectObjects(meshes, false);
+
+      if (intersects.length > 0) {
+        const hitGroup = intersects[0].object.parent;
+        selectFurniture(hitGroup);
+        isDragging = true; // Start dragging immediately while finger is held down
+      } else {
+        // Tapped empty space
+        if (selectedItem) {
+          // If something was selected, tapping outside deselects it
+          deselectFurniture();
+        } else if (reticle.visible) {
+          // Otherwise open the spawn menu at the reticle's location
+          pendingPlacementMatrix = reticle.matrix.clone();
+          menuModal.classList.add('open');
+          instructions.style.display = 'none';
+        }
+      }
+    }
+
+    // Fired when finger lifts off screen
+    function onSelectEnd() {
+      isDragging = false;
+    }
+
+    // Two-finger twist gesture on the DOM overlay to rotate selected item smoothly
+    function setupTouchGestures() {
+      overlay.addEventListener('touchstart', (e) => {
+        if (selectedItem && e.touches.length === 2) {
+          isDragging = false; // Pause dragging while rotating with 2 fingers
+          initialTouchAngle = getTouchAngle(e.touches[0], e.touches[1]);
+          initialItemRotation = selectedItem.rotation.y;
+        }
+      }, { passive: true });
+
+      overlay.addEventListener('touchmove', (e) => {
+        if (selectedItem && e.touches.length === 2 && initialTouchAngle !== null) {
+          const currentAngle = getTouchAngle(e.touches[0], e.touches[1]);
+          const deltaAngle = currentAngle - initialTouchAngle;
+          // Subtract deltaAngle so twisting clockwise rotates clockwise
+          selectedItem.rotation.y = initialItemRotation - deltaAngle;
+        }
+      }, { passive: true });
+
+      overlay.addEventListener('touchend', () => {
+        initialTouchAngle = null;
+      });
+    }
+
+    function getTouchAngle(t1, t2) {
+      return Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX);
+    }
+
+    function selectFurniture(group) {
+      if (selectedItem && selectedItem !== group) {
+        deselectFurniture();
+      }
+      selectedItem = group;
+      // Highlight border in bright green
+      selectedItem.userData.outline.material.color.setHex(0x00ff88);
+      selectedItem.userData.outline.material.opacity = 1.0;
+
+      editToolbar.classList.add('visible');
+      instructions.textContent = "Drag with 1 finger to move • Twist with 2 fingers to rotate";
+    }
+
+    function deselectFurniture() {
+      if (!selectedItem) return;
+      // Restore subtle white border
+      selectedItem.userData.outline.material.color.setHex(0xffffff);
+      selectedItem.userData.outline.material.opacity = 0.4;
+      selectedItem = null;
+      isDragging = false;
+
+      editToolbar.classList.remove('visible');
+      instructions.textContent = "Point at floor & tap to place, or tap furniture to move/rotate";
+    }
+
+    function setupUIEvents() {
+      // Prevent UI clicks from passing through to the 3D scene
+      [menuModal, editToolbar].forEach(el => {
+        el.addEventListener('beforexrselect', (e) => e.preventDefault());
+      });
+
+      // Edit Toolbar Buttons
+      document.getElementById('rot-left').addEventListener('click', () => {
+        if (selectedItem) selectedItem.rotation.y += THREE.MathUtils.degToRad(15);
+      });
+
+      document.getElementById('rot-right').addEventListener('click', () => {
+        if (selectedItem) selectedItem.rotation.y -= THREE.MathUtils.degToRad(15);
+      });
+
+      document.getElementById('delete-item').addEventListener('click', () => {
+        if (!selectedItem) return;
+        scene.remove(selectedItem);
+        const idx = placedItems.indexOf(selectedItem);
+        if (idx > -1) placedItems.splice(idx, 1);
+        deselectFurniture();
+      });
+
+      document.getElementById('done-edit').addEventListener('click', deselectFurniture);
+
+      // Menu Buttons
+      document.getElementById('close-menu').addEventListener('click', closeMenu);
+
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          spawnFurniture(
+            parseFloat(btn.dataset.w),
+            parseFloat(btn.dataset.h),
+            parseFloat(btn.dataset.d),
+            btn.dataset.color
+          );
+          closeMenu();
+        });
+      });
+
+      document.getElementById('place-custom-btn').addEventListener('click', () => {
+        const type = document.getElementById('custom-type').value;
+        const w = (parseFloat(document.getElementById('custom-w').value) || 100) / 100;
+        const d = (parseFloat(document.getElementById('custom-d').value) || 60) / 100;
+        const h = (parseFloat(document.getElementById('custom-h').value) || 75) / 100;
+        const color = type === 'cupboard' ? '#4A5568' : '#B7791F';
+
+        spawnFurniture(w, h, d, color);
+        closeMenu();
+      });
+
+      document.getElementById('custom-type').addEventListener('change', (e) => {
+        if (e.target.value === 'cupboard') {
+          document.getElementById('custom-w').value = 100;
+          document.getElementById('custom-d').value = 50;
+          document.getElementById('custom-h').value = 200;
+        } else {
+          document.getElementById('custom-w').value = 120;
+          document.getElementById('custom-d').value = 60;
+          document.getElementById('custom-h').value = 75;
+        }
+      });
+    }
+
+    function spawnFurniture(width, height, depth, colorHex) {
+      if (!pendingPlacementMatrix) return;
+
+      const group = new THREE.Group();
+
+      const geometry = new THREE.BoxGeometry(width, height, depth);
+      geometry.translate(0, height / 2, 0);
+
+      const material = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: 0.7,
+        metalness: 0.1
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+
+      const edges = new THREE.EdgesGeometry(geometry);
+      const outline = new THREE.LineSegments(
+        edges,
+        new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4 })
+      );
+
+      group.add(mesh);
+      group.add(outline);
+      group.userData = { mesh, outline };
+
+      const position = new THREE.Vector3();
+      const quaternion = new THREE.Quaternion();
+      const scale = new THREE.Vector3();
+      pendingPlacementMatrix.decompose(position, quaternion, scale);
+
+      group.position.copy(position);
+
+      const cameraPos = new THREE.Vector3();
+      camera.getWorldPosition(cameraPos);
+      group.lookAt(cameraPos.x, position.y, cameraPos.z);
+
+      scene.add(group);
+      placedItems.push(group);
+
+      // Automatically select the newly spawned item so user can immediately adjust it
+      selectFurniture(group);
+    }
+
+    function closeMenu() {
+      menuModal.classList.remove('open');
+      instructions.style.display = 'block';
+      pendingPlacementMatrix = null;
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function render(timestamp, frame) {
+      if (frame) {
+        const referenceSpace = renderer.xr.getReferenceSpace();
+        const session = renderer.xr.getSession();
+
+        if (!hitTestSourceRequested) {
+          session.requestReferenceSpace('viewer').then((viewerSpace) => {
+            session.requestHitTestSource({ space: viewerSpace }).then((source) => {
+              hitTestSource = source;
+            });
+          });
+
+          session.addEventListener('end', () => {
+            hitTestSourceRequested = false;
+            hitTestSource = null;
+          });
+
+          hitTestSourceRequested = true;
+        }
+
+        if (hitTestSource) {
+          const hitTestResults = frame.getHitTestResults(hitTestSource);
+          if (hitTestResults.length > 0) {
+            const hit = hitTestResults[0];
+            const poseMatrix = new THREE.Matrix4().fromArray(hit.getPose(referenceSpace).transform.matrix);
+
+            if (isDragging && selectedItem) {
+              // Move the selected furniture smoothly along the floor surface
+              const newPos = new THREE.Vector3().setFromMatrixPosition(poseMatrix);
+              selectedItem.position.lerp(newPos, 0.35);
+              reticle.visible = false;
+            } else if (!selectedItem && !menuModal.classList.contains('open')) {
+              // Show floor reticle only when nothing is selected and menu is closed
+              reticle.visible = true;
+              reticle.matrix.copy(poseMatrix);
+            } else {
+              reticle.visible = false;
+            }
+          } else {
+            reticle.visible = false;
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+  </script>
+</body>
+</html>
