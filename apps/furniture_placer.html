@@ -37,19 +37,81 @@
     #edit-toolbar {
       pointer-events: auto;
       display: none;
+      flex-direction: column;
       background: rgba(25, 25, 28, 0.92);
       color: white;
       padding: 14px 16px;
       border-top-left-radius: 18px;
       border-top-right-radius: 18px;
-      gap: 8px;
-      justify-content: space-between;
-      align-items: center;
+      gap: 12px;
       box-shadow: 0 -4px 20px rgba(0,0,0,0.5);
     }
 
     #edit-toolbar.visible {
       display: flex;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+    }
+
+    .slider-label {
+      font-size: 13px;
+      color: #d1d5db;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .slider-value {
+      font-size: 14px;
+      font-weight: 600;
+      min-width: 42px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: #60a5fa;
+    }
+
+    #rot-slider {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #4b5563;
+      border-radius: 999px;
+      outline: none;
+      touch-action: pan-x;
+      margin: 8px 0;
+    }
+
+    #rot-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #3b82f6;
+      border: 2px solid #ffffff;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    }
+
+    #rot-slider::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #3b82f6;
+      border: 2px solid #ffffff;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    }
+
+    .toolbar-actions {
+      display: flex;
+      gap: 8px;
+      width: 100%;
     }
 
     .tool-btn {
@@ -171,10 +233,15 @@
 
     <!-- Edit Toolbar when furniture is selected -->
     <div id="edit-toolbar">
-      <button class="tool-btn" id="rot-left">↺ 15°</button>
-      <button class="tool-btn" id="rot-right">↻ 15°</button>
-      <button class="tool-btn danger" id="delete-item">Delete</button>
-      <button class="tool-btn primary" id="done-edit">Done</button>
+      <div class="slider-row">
+        <label class="slider-label" for="rot-slider">Rotate</label>
+        <input type="range" id="rot-slider" min="0" max="360" step="1" value="0">
+        <span class="slider-value" id="rot-value">0°</span>
+      </div>
+      <div class="toolbar-actions">
+        <button class="tool-btn danger" id="delete-item">Delete</button>
+        <button class="tool-btn primary" id="done-edit">Done</button>
+      </div>
     </div>
 
     <!-- Add Furniture Menu -->
@@ -256,6 +323,8 @@
     const menuModal = document.getElementById('menu-modal');
     const editToolbar = document.getElementById('edit-toolbar');
     const instructions = document.getElementById('instructions');
+    const rotSlider = document.getElementById('rot-slider');
+    const rotValue = document.getElementById('rot-value');
 
     init();
 
@@ -348,6 +417,7 @@
     // Two-finger twist gesture on the DOM overlay to rotate selected item smoothly
     function setupTouchGestures() {
       overlay.addEventListener('touchstart', (e) => {
+        if (e.target.closest('#edit-toolbar, #menu-modal')) return;
         if (selectedItem && e.touches.length === 2) {
           isDragging = false; // Pause dragging while rotating with 2 fingers
           initialTouchAngle = getTouchAngle(e.touches[0], e.touches[1]);
@@ -356,11 +426,13 @@
       }, { passive: true });
 
       overlay.addEventListener('touchmove', (e) => {
+        if (e.target.closest('#edit-toolbar, #menu-modal')) return;
         if (selectedItem && e.touches.length === 2 && initialTouchAngle !== null) {
           const currentAngle = getTouchAngle(e.touches[0], e.touches[1]);
           const deltaAngle = currentAngle - initialTouchAngle;
           // Subtract deltaAngle so twisting clockwise rotates clockwise
           selectedItem.rotation.y = initialItemRotation - deltaAngle;
+          syncRotationSlider(selectedItem.rotation.y);
         }
       }, { passive: true });
 
@@ -373,6 +445,17 @@
       return Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX);
     }
 
+    function normalizeDegrees(rad) {
+      const deg = Math.round(THREE.MathUtils.radToDeg(rad)) % 360;
+      return (deg + 360) % 360;
+    }
+
+    function syncRotationSlider(rad) {
+      const deg = normalizeDegrees(rad);
+      rotSlider.value = deg;
+      rotValue.textContent = `${deg}°`;
+    }
+
     function selectFurniture(group) {
       if (selectedItem && selectedItem !== group) {
         deselectFurniture();
@@ -382,8 +465,9 @@
       selectedItem.userData.outline.material.color.setHex(0x00ff88);
       selectedItem.userData.outline.material.opacity = 1.0;
 
+      syncRotationSlider(selectedItem.rotation.y);
       editToolbar.classList.add('visible');
-      instructions.textContent = "Drag with 1 finger to move • Twist with 2 fingers to rotate";
+      instructions.textContent = "Drag with 1 finger to move • Use slider or 2 fingers to rotate";
     }
 
     function deselectFurniture() {
@@ -404,13 +488,12 @@
         el.addEventListener('beforexrselect', (e) => e.preventDefault());
       });
 
-      // Edit Toolbar Buttons
-      document.getElementById('rot-left').addEventListener('click', () => {
-        if (selectedItem) selectedItem.rotation.y += THREE.MathUtils.degToRad(15);
-      });
-
-      document.getElementById('rot-right').addEventListener('click', () => {
-        if (selectedItem) selectedItem.rotation.y -= THREE.MathUtils.degToRad(15);
+      // Edit Toolbar Controls
+      rotSlider.addEventListener('input', () => {
+        if (!selectedItem) return;
+        const deg = parseFloat(rotSlider.value);
+        selectedItem.rotation.y = THREE.MathUtils.degToRad(deg);
+        rotValue.textContent = `${deg}°`;
       });
 
       document.getElementById('delete-item').addEventListener('click', () => {
@@ -496,7 +579,9 @@
 
       const cameraPos = new THREE.Vector3();
       camera.getWorldPosition(cameraPos);
-      group.lookAt(cameraPos.x, position.y, cameraPos.z);
+      // Compute yaw directly so rotation.x and rotation.z stay 0 (avoids lookAt Euler flipping)
+      const yaw = Math.atan2(cameraPos.x - position.x, cameraPos.z - position.z);
+      group.rotation.set(0, yaw, 0);
 
       scene.add(group);
       placedItems.push(group);
