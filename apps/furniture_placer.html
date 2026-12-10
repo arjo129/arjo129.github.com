@@ -16,10 +16,33 @@
       position: fixed;
       inset: 0;
       pointer-events: none;
+      z-index: 10;
+    }
+
+    #gesture-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      touch-action: none;
+    }
+
+    #gesture-layer.active {
+      pointer-events: auto;
+    }
+
+    #top-hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 15;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      z-index: 10;
+      align-items: center;
+      gap: 8px;
+      padding: calc(12px + env(safe-area-inset-top)) 16px 0;
+      pointer-events: none;
     }
 
     #instructions {
@@ -28,28 +51,115 @@
       text-align: center;
       padding: 10px 16px;
       font-size: 14px;
-      margin: 16px auto;
       border-radius: 20px;
-      max-width: 85%;
+      max-width: 90%;
+    }
+
+    #occlusion-toggle {
+      display: none;
+      pointer-events: auto;
+      background: rgba(25, 25, 28, 0.85);
+      color: #e5e7eb;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    #occlusion-toggle.visible {
+      display: inline-block;
+    }
+
+    #occlusion-toggle.on {
+      border-color: #34d399;
+      color: #6ee7b7;
     }
 
     /* Bottom Selection Toolbar (visible when an object is selected) */
     #edit-toolbar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 20;
       pointer-events: auto;
       display: none;
+      flex-direction: column;
       background: rgba(25, 25, 28, 0.92);
       color: white;
-      padding: 14px 16px;
+      padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
       border-top-left-radius: 18px;
       border-top-right-radius: 18px;
-      gap: 8px;
-      justify-content: space-between;
-      align-items: center;
+      gap: 12px;
       box-shadow: 0 -4px 20px rgba(0,0,0,0.5);
     }
 
     #edit-toolbar.visible {
       display: flex;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+    }
+
+    .slider-label {
+      font-size: 13px;
+      color: #d1d5db;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .slider-value {
+      font-size: 14px;
+      font-weight: 600;
+      min-width: 42px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: #60a5fa;
+    }
+
+    #rot-slider {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #4b5563;
+      border-radius: 999px;
+      outline: none;
+      touch-action: pan-x;
+      margin: 8px 0;
+    }
+
+    #rot-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #3b82f6;
+      border: 2px solid #ffffff;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    }
+
+    #rot-slider::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #3b82f6;
+      border: 2px solid #ffffff;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    }
+
+    .toolbar-actions {
+      display: flex;
+      gap: 8px;
+      width: 100%;
     }
 
     .tool-btn {
@@ -69,12 +179,17 @@
 
     /* Bottom Drawer Menu for New Items */
     #menu-modal {
-      pointer-events: auto;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      pointer-events: none;
       background: rgba(25, 25, 28, 0.95);
       color: white;
       border-top-left-radius: 20px;
       border-top-right-radius: 20px;
-      padding: 20px;
+      padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
       box-shadow: 0 -4px 20px rgba(0,0,0,0.5);
       transform: translateY(100%);
       transition: transform 0.25s ease-out;
@@ -84,6 +199,7 @@
 
     #menu-modal.open {
       transform: translateY(0);
+      pointer-events: auto;
     }
 
     .menu-header {
@@ -167,14 +283,24 @@
 
   <!-- AR DOM Overlay -->
   <div id="ar-overlay">
-    <div id="instructions">Point at floor & tap to place, or tap furniture to move/rotate</div>
+    <div id="gesture-layer"></div>
+
+    <div id="top-hud">
+      <div id="instructions">Point at floor & tap to place, or tap furniture to move/rotate</div>
+      <button id="occlusion-toggle" class="on" type="button">Occlusion: On</button>
+    </div>
 
     <!-- Edit Toolbar when furniture is selected -->
     <div id="edit-toolbar">
-      <button class="tool-btn" id="rot-left">↺ 15°</button>
-      <button class="tool-btn" id="rot-right">↻ 15°</button>
-      <button class="tool-btn danger" id="delete-item">Delete</button>
-      <button class="tool-btn primary" id="done-edit">Done</button>
+      <div class="slider-row">
+        <label class="slider-label" for="rot-slider">Rotate</label>
+        <input type="range" id="rot-slider" min="0" max="360" step="1" value="0">
+        <span class="slider-value" id="rot-value">0°</span>
+      </div>
+      <div class="toolbar-actions">
+        <button class="tool-btn danger" id="delete-item">Delete</button>
+        <button class="tool-btn primary" id="done-edit">Done</button>
+      </div>
     </div>
 
     <!-- Add Furniture Menu -->
@@ -234,28 +360,52 @@
     import * as THREE from 'three';
     import { ARButton } from 'three/addons/webxr/ARButton.js';
 
+    const DRAG_SLOP_PX = 10;
+    const MAX_DRAG_DISTANCE_M = 15;
+
     let camera, scene, renderer;
     let controller;
     let reticle;
 
     let hitTestSource = null;
     let hitTestSourceRequested = false;
+    let occlusionEnabled = true;
 
     // Furniture management
     const placedItems = [];
     let selectedItem = null;
-    let isDragging = false;
+    let isControllerDragging = false;
     let pendingPlacementMatrix = null;
 
-    // Touch gesture tracking for 2-finger rotation
-    let initialTouchAngle = null;
-    let initialItemRotation = 0;
+    // Unified screen touch gesture state machine:
+    // 'none' | 'pending-1' | 'drag' | 'rotate' | 'wait-all-up'
+    const gesture = {
+      mode: 'none',
+      startX: 0,
+      startY: 0,
+      initialAngle: 0,
+      initialRotY: 0,
+      dragPlane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0),
+      dragOffset: new THREE.Vector3()
+    };
+
+    const controllerDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const controllerDragOffset = new THREE.Vector3();
 
     const raycaster = new THREE.Raycaster();
+    const ndcPointer = new THREE.Vector2();
+    const tempHitVec = new THREE.Vector3();
+    const tempCamPos = new THREE.Vector3();
+    const tempPoseMatrix = new THREE.Matrix4();
+
     const overlay = document.getElementById('ar-overlay');
+    const gestureLayer = document.getElementById('gesture-layer');
     const menuModal = document.getElementById('menu-modal');
     const editToolbar = document.getElementById('edit-toolbar');
     const instructions = document.getElementById('instructions');
+    const occlusionToggle = document.getElementById('occlusion-toggle');
+    const rotSlider = document.getElementById('rot-slider');
+    const rotValue = document.getElementById('rot-value');
 
     init();
 
@@ -278,11 +428,15 @@
       dirLight.position.set(2, 5, 3);
       scene.add(dirLight);
 
-      // AR Button with Hit-Test & DOM Overlay
+      // AR Button with Hit-Test, DOM Overlay, and optional GPU Depth Sensing occlusion
       const arButton = ARButton.createButton(renderer, {
         requiredFeatures: ['hit-test'],
-        optionalFeatures: ['dom-overlay'],
-        domOverlay: { root: overlay }
+        optionalFeatures: ['dom-overlay', 'depth-sensing'],
+        domOverlay: { root: overlay },
+        depthSensing: {
+          usagePreference: ['gpu-optimized'],
+          dataFormatPreference: ['unsigned-short', 'float32', 'luminance-alpha']
+        }
       });
       document.body.appendChild(arButton);
 
@@ -295,11 +449,25 @@
       reticle.visible = false;
       scene.add(reticle);
 
-      // XR Controller for taps and drags
+      // XR Controller fallback for non-screen input (e.g. headset controllers)
       controller = renderer.xr.getController(0);
-      controller.addEventListener('selectstart', onSelectStart);
-      controller.addEventListener('selectend', onSelectEnd);
+      controller.addEventListener('selectstart', onControllerSelectStart);
+      controller.addEventListener('selectend', onControllerSelectEnd);
       scene.add(controller);
+
+      renderer.xr.addEventListener('sessionstart', () => {
+        gestureLayer.classList.add('active');
+        updateOcclusionUI();
+      });
+
+      renderer.xr.addEventListener('sessionend', () => {
+        gestureLayer.classList.remove('active');
+        occlusionToggle.classList.remove('visible');
+        gesture.mode = 'none';
+        isControllerDragging = false;
+        hitTestSourceRequested = false;
+        hitTestSource = null;
+      });
 
       setupUIEvents();
       setupTouchGestures();
@@ -308,69 +476,194 @@
       renderer.setAnimationLoop(render);
     }
 
-    // Fired the moment a finger touches the screen in AR
-    function onSelectStart() {
-      if (menuModal.classList.contains('open')) return;
+    function getActiveCamera() {
+      if (renderer.xr.isPresenting) {
+        const xrCam = renderer.xr.getCamera();
+        if (xrCam.cameras && xrCam.cameras.length > 0) {
+          return xrCam.cameras[0];
+        }
+        return xrCam;
+      }
+      return camera;
+    }
 
-      // Cast a ray from the controller/screen tap into the 3D scene
+    function setRayFromScreen(clientX, clientY) {
+      ndcPointer.set(
+        (clientX / window.innerWidth) * 2 - 1,
+        -(clientY / window.innerHeight) * 2 + 1
+      );
+      raycaster.setFromCamera(ndcPointer, getActiveCamera());
+    }
+
+    function raycastFurnitureAtScreen(clientX, clientY) {
+      setRayFromScreen(clientX, clientY);
+      const meshes = placedItems.map(group => group.userData.mesh);
+      const intersects = raycaster.intersectObjects(meshes, false);
+      return intersects.length > 0 ? intersects[0].object.parent : null;
+    }
+
+    function intersectHorizontalPlane(plane, targetVec) {
+      const hit = raycaster.ray.intersectPlane(plane, targetVec);
+      if (!hit) return false;
+      getActiveCamera().getWorldPosition(tempCamPos);
+      if (tempCamPos.distanceTo(targetVec) > MAX_DRAG_DISTANCE_M) return false;
+      return true;
+    }
+
+    function handleTapAt(clientX, clientY) {
+      if (menuModal.classList.contains('open')) {
+        closeMenu();
+        return;
+      }
+
+      const hitGroup = raycastFurnitureAtScreen(clientX, clientY);
+      if (hitGroup) {
+        selectFurniture(hitGroup);
+        return;
+      }
+
+      if (selectedItem) {
+        deselectFurniture();
+      } else if (reticle.visible) {
+        pendingPlacementMatrix = reticle.matrix.clone();
+        menuModal.classList.add('open');
+        instructions.style.display = 'none';
+      }
+    }
+
+    // Non-screen XR controller support (e.g. Meta Quest controllers)
+    function setRayFromController() {
       const tempMatrix = new THREE.Matrix4();
       tempMatrix.identity().extractRotation(controller.matrixWorld);
       raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
       raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+    }
 
-      // Check if user tapped on any existing furniture
+    function onControllerSelectStart(event) {
+      if (event.data?.inputSource?.targetRayMode === 'screen') return;
+      if (menuModal.classList.contains('open')) return;
+
+      setRayFromController();
       const meshes = placedItems.map(group => group.userData.mesh);
       const intersects = raycaster.intersectObjects(meshes, false);
 
       if (intersects.length > 0) {
         const hitGroup = intersects[0].object.parent;
         selectFurniture(hitGroup);
-        isDragging = true; // Start dragging immediately while finger is held down
-      } else {
-        // Tapped empty space
-        if (selectedItem) {
-          // If something was selected, tapping outside deselects it
-          deselectFurniture();
-        } else if (reticle.visible) {
-          // Otherwise open the spawn menu at the reticle's location
-          pendingPlacementMatrix = reticle.matrix.clone();
-          menuModal.classList.add('open');
-          instructions.style.display = 'none';
+        controllerDragPlane.set(new THREE.Vector3(0, 1, 0), -hitGroup.position.y);
+        if (intersectHorizontalPlane(controllerDragPlane, tempHitVec)) {
+          controllerDragOffset.copy(hitGroup.position).sub(tempHitVec);
+          isControllerDragging = true;
         }
+      } else if (selectedItem) {
+        deselectFurniture();
+      } else if (reticle.visible) {
+        pendingPlacementMatrix = reticle.matrix.clone();
+        menuModal.classList.add('open');
+        instructions.style.display = 'none';
       }
     }
 
-    // Fired when finger lifts off screen
-    function onSelectEnd() {
-      isDragging = false;
+    function onControllerSelectEnd(event) {
+      if (event.data?.inputSource?.targetRayMode === 'screen') return;
+      isControllerDragging = false;
     }
 
-    // Two-finger twist gesture on the DOM overlay to rotate selected item smoothly
+    function beginRotateGesture(t1, t2) {
+      if (!selectedItem) {
+        gesture.mode = 'wait-all-up';
+        return;
+      }
+      gesture.mode = 'rotate';
+      gesture.initialAngle = getTouchAngle(t1, t2);
+      gesture.initialRotY = selectedItem.rotation.y;
+    }
+
+    // Unified 1-finger tap/drag and 2-finger twist gesture handler
     function setupTouchGestures() {
-      overlay.addEventListener('touchstart', (e) => {
-        if (selectedItem && e.touches.length === 2) {
-          isDragging = false; // Pause dragging while rotating with 2 fingers
-          initialTouchAngle = getTouchAngle(e.touches[0], e.touches[1]);
-          initialItemRotation = selectedItem.rotation.y;
+      gestureLayer.addEventListener('touchstart', (e) => {
+        if (menuModal.classList.contains('open')) {
+          closeMenu();
+          gesture.mode = 'wait-all-up';
+          return;
+        }
+
+        if (e.touches.length === 1 && gesture.mode === 'none') {
+          gesture.mode = 'pending-1';
+          gesture.startX = e.touches[0].clientX;
+          gesture.startY = e.touches[0].clientY;
+        } else if (e.touches.length >= 2) {
+          beginRotateGesture(e.touches[0], e.touches[1]);
         }
       }, { passive: true });
 
-      overlay.addEventListener('touchmove', (e) => {
-        if (selectedItem && e.touches.length === 2 && initialTouchAngle !== null) {
+      gestureLayer.addEventListener('touchmove', (e) => {
+        if (gesture.mode === 'pending-1' && e.touches.length === 1) {
+          const t = e.touches[0];
+          const moved = Math.hypot(t.clientX - gesture.startX, t.clientY - gesture.startY);
+          if (moved < DRAG_SLOP_PX) return;
+
+          if (!selectedItem) {
+            gesture.mode = 'wait-all-up';
+            return;
+          }
+
+          // Lock drag plane to the selected item's floor height and preserve grab offset
+          gesture.dragPlane.set(new THREE.Vector3(0, 1, 0), -selectedItem.position.y);
+          setRayFromScreen(t.clientX, t.clientY);
+          if (intersectHorizontalPlane(gesture.dragPlane, tempHitVec)) {
+            gesture.dragOffset.copy(selectedItem.position).sub(tempHitVec);
+            gesture.mode = 'drag';
+          } else {
+            gesture.mode = 'wait-all-up';
+          }
+        } else if (gesture.mode === 'drag' && e.touches.length === 1 && selectedItem) {
+          const t = e.touches[0];
+          setRayFromScreen(t.clientX, t.clientY);
+          if (intersectHorizontalPlane(gesture.dragPlane, tempHitVec)) {
+            selectedItem.position.x = tempHitVec.x + gesture.dragOffset.x;
+            selectedItem.position.z = tempHitVec.z + gesture.dragOffset.z;
+          }
+        } else if (gesture.mode === 'rotate' && e.touches.length >= 2 && selectedItem) {
           const currentAngle = getTouchAngle(e.touches[0], e.touches[1]);
-          const deltaAngle = currentAngle - initialTouchAngle;
-          // Subtract deltaAngle so twisting clockwise rotates clockwise
-          selectedItem.rotation.y = initialItemRotation - deltaAngle;
+          const deltaAngle = Math.atan2(
+            Math.sin(currentAngle - gesture.initialAngle),
+            Math.cos(currentAngle - gesture.initialAngle)
+          );
+          selectedItem.rotation.y = gesture.initialRotY - deltaAngle;
+          syncRotationSlider(selectedItem.rotation.y);
         }
       }, { passive: true });
 
-      overlay.addEventListener('touchend', () => {
-        initialTouchAngle = null;
-      });
+      const onTouchFinish = (e) => {
+        if (e.touches.length === 0) {
+          if (gesture.mode === 'pending-1') {
+            handleTapAt(gesture.startX, gesture.startY);
+          }
+          gesture.mode = 'none';
+        } else if (gesture.mode === 'rotate' && e.touches.length === 1) {
+          // Wait until the remaining finger lifts so rotating doesn't jump into a drag
+          gesture.mode = 'wait-all-up';
+        }
+      };
+
+      gestureLayer.addEventListener('touchend', onTouchFinish, { passive: true });
+      gestureLayer.addEventListener('touchcancel', onTouchFinish, { passive: true });
     }
 
     function getTouchAngle(t1, t2) {
       return Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX);
+    }
+
+    function normalizeDegrees(rad) {
+      const deg = Math.round(THREE.MathUtils.radToDeg(rad)) % 360;
+      return (deg + 360) % 360;
+    }
+
+    function syncRotationSlider(rad) {
+      const deg = normalizeDegrees(rad);
+      rotSlider.value = deg;
+      rotValue.textContent = `${deg}°`;
     }
 
     function selectFurniture(group) {
@@ -378,47 +671,67 @@
         deselectFurniture();
       }
       selectedItem = group;
-      // Highlight border in bright green
       selectedItem.userData.outline.material.color.setHex(0x00ff88);
       selectedItem.userData.outline.material.opacity = 1.0;
 
+      syncRotationSlider(selectedItem.rotation.y);
       editToolbar.classList.add('visible');
-      instructions.textContent = "Drag with 1 finger to move • Twist with 2 fingers to rotate";
+      instructions.textContent = "Drag with 1 finger to move • Use slider or 2 fingers to rotate";
     }
 
     function deselectFurniture() {
       if (!selectedItem) return;
-      // Restore subtle white border
       selectedItem.userData.outline.material.color.setHex(0xffffff);
       selectedItem.userData.outline.material.opacity = 0.4;
       selectedItem = null;
-      isDragging = false;
+      isControllerDragging = false;
 
       editToolbar.classList.remove('visible');
       instructions.textContent = "Point at floor & tap to place, or tap furniture to move/rotate";
     }
 
+    function updateOcclusionUI() {
+      const depthMesh = renderer.xr.getDepthSensingMesh ? renderer.xr.getDepthSensingMesh() : null;
+      if (depthMesh) {
+        depthMesh.visible = occlusionEnabled;
+        occlusionToggle.classList.add('visible');
+        occlusionToggle.classList.toggle('on', occlusionEnabled);
+        occlusionToggle.textContent = occlusionEnabled ? 'Occlusion: On' : 'Occlusion: Off';
+      } else {
+        occlusionToggle.classList.remove('visible');
+      }
+    }
+
     function setupUIEvents() {
-      // Prevent UI clicks from passing through to the 3D scene
-      [menuModal, editToolbar].forEach(el => {
+      // Prevent DOM overlay interactions from triggering WebXR screen select events
+      [gestureLayer, menuModal, editToolbar, occlusionToggle].forEach(el => {
         el.addEventListener('beforexrselect', (e) => e.preventDefault());
       });
 
-      // Edit Toolbar Buttons
-      document.getElementById('rot-left').addEventListener('click', () => {
-        if (selectedItem) selectedItem.rotation.y += THREE.MathUtils.degToRad(15);
+      occlusionToggle.addEventListener('click', () => {
+        occlusionEnabled = !occlusionEnabled;
+        updateOcclusionUI();
       });
 
-      document.getElementById('rot-right').addEventListener('click', () => {
-        if (selectedItem) selectedItem.rotation.y -= THREE.MathUtils.degToRad(15);
+      // Edit Toolbar Controls
+      rotSlider.addEventListener('input', () => {
+        if (!selectedItem) return;
+        const deg = parseFloat(rotSlider.value);
+        selectedItem.rotation.y = THREE.MathUtils.degToRad(deg);
+        rotValue.textContent = `${deg}°`;
       });
 
       document.getElementById('delete-item').addEventListener('click', () => {
         if (!selectedItem) return;
-        scene.remove(selectedItem);
-        const idx = placedItems.indexOf(selectedItem);
-        if (idx > -1) placedItems.splice(idx, 1);
+        const itemToRemove = selectedItem;
         deselectFurniture();
+        scene.remove(itemToRemove);
+        itemToRemove.userData.mesh.geometry.dispose();
+        itemToRemove.userData.mesh.material.dispose();
+        itemToRemove.userData.outline.geometry.dispose();
+        itemToRemove.userData.outline.material.dispose();
+        const idx = placedItems.indexOf(itemToRemove);
+        if (idx > -1) placedItems.splice(idx, 1);
       });
 
       document.getElementById('done-edit').addEventListener('click', deselectFurniture);
@@ -494,9 +807,10 @@
 
       group.position.copy(position);
 
-      const cameraPos = new THREE.Vector3();
-      camera.getWorldPosition(cameraPos);
-      group.lookAt(cameraPos.x, position.y, cameraPos.z);
+      getActiveCamera().getWorldPosition(tempCamPos);
+      // Compute yaw directly so rotation.x and rotation.z stay 0 (avoids lookAt Euler flipping)
+      const yaw = Math.atan2(tempCamPos.x - position.x, tempCamPos.z - position.z);
+      group.rotation.set(0, yaw, 0);
 
       scene.add(group);
       placedItems.push(group);
@@ -517,6 +831,19 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
 
+    function findHorizontalHitMatrix(hitTestResults, referenceSpace) {
+      for (const hit of hitTestResults) {
+        const pose = hit.getPose(referenceSpace);
+        if (!pose) continue;
+        tempPoseMatrix.fromArray(pose.transform.matrix);
+        // Column 1 is surface normal; > 0.7 filters out walls/vertical planes
+        if (tempPoseMatrix.elements[5] > 0.7) {
+          return tempPoseMatrix;
+        }
+      }
+      return null;
+    }
+
     function render(timestamp, frame) {
       if (frame) {
         const referenceSpace = renderer.xr.getReferenceSpace();
@@ -528,36 +855,36 @@
               hitTestSource = source;
             });
           });
-
-          session.addEventListener('end', () => {
-            hitTestSourceRequested = false;
-            hitTestSource = null;
-          });
-
           hitTestSourceRequested = true;
         }
 
-        if (hitTestSource) {
-          const hitTestResults = frame.getHitTestResults(hitTestSource);
-          if (hitTestResults.length > 0) {
-            const hit = hitTestResults[0];
-            const poseMatrix = new THREE.Matrix4().fromArray(hit.getPose(referenceSpace).transform.matrix);
+        // Keep occlusion toggle synced once WebXR depth mesh initializes
+        const depthMesh = renderer.xr.getDepthSensingMesh ? renderer.xr.getDepthSensingMesh() : null;
+        if (depthMesh) {
+          depthMesh.visible = occlusionEnabled;
+          if (!occlusionToggle.classList.contains('visible')) {
+            updateOcclusionUI();
+          }
+        }
 
-            if (isDragging && selectedItem) {
-              // Move the selected furniture smoothly along the floor surface
-              const newPos = new THREE.Vector3().setFromMatrixPosition(poseMatrix);
-              selectedItem.position.lerp(newPos, 0.35);
-              reticle.visible = false;
-            } else if (!selectedItem && !menuModal.classList.contains('open')) {
-              // Show floor reticle only when nothing is selected and menu is closed
-              reticle.visible = true;
-              reticle.matrix.copy(poseMatrix);
-            } else {
-              reticle.visible = false;
-            }
+        if (isControllerDragging && selectedItem) {
+          setRayFromController();
+          if (intersectHorizontalPlane(controllerDragPlane, tempHitVec)) {
+            selectedItem.position.x = tempHitVec.x + controllerDragOffset.x;
+            selectedItem.position.z = tempHitVec.z + controllerDragOffset.z;
+          }
+          reticle.visible = false;
+        } else if (hitTestSource && !selectedItem && !menuModal.classList.contains('open')) {
+          const hitTestResults = frame.getHitTestResults(hitTestSource);
+          const floorMatrix = findHorizontalHitMatrix(hitTestResults, referenceSpace);
+          if (floorMatrix) {
+            reticle.visible = true;
+            reticle.matrix.copy(floorMatrix);
           } else {
             reticle.visible = false;
           }
+        } else {
+          reticle.visible = false;
         }
       }
 
